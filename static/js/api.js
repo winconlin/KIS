@@ -465,81 +465,6 @@
     }
 
     // --------------------------------------------------------
-    // Dashboard-Methoden
-    // --------------------------------------------------------
-
-    /**
-     * Holt Dashboard-Statistiken.
-     * @returns {Promise<any>}
-     */
-    function getDashboardStats() {
-        return get('/dashboard/stats');
-    }
-
-    /**
-     * Holt den Status aller Module.
-     * @returns {Promise<any>}
-     */
-    function getModuleStatus() {
-        return get('/dashboard/modules');
-    }
-
-    /**
-     * Holt den Audit-Log (letzte Einträge).
-     * @param {Object} [params]
-     * @returns {Promise<any>}
-     */
-    function getAuditLog(params) {
-        const qs = buildQuery(params);
-        return get('/audit' + qs);
-    }
-
-    // --------------------------------------------------------
-    // Einstellungen-Methoden
-    // --------------------------------------------------------
-
-    /**
-     * Holt die eigenen Profil-Daten.
-     * @returns {Promise<any>}
-     */
-    function getProfile() {
-        return get('/settings/profile');
-    }
-
-    /**
-     * Aktualisiert das eigene Profil.
-     * @param {Object} data
-     * @returns {Promise<any>}
-     */
-    function updateProfile(data) {
-        return put('/settings/profile', data);
-    }
-
-    /**
-     * Generiert einen neuen API-Key.
-     * @returns {Promise<any>}
-     */
-    function generateApiKey() {
-        return post('/settings/api-key');
-    }
-
-    /**
-     * Holt den aktuellen API-Key.
-     * @returns {Promise<any>}
-     */
-    function getApiKey() {
-        return get('/settings/api-key');
-    }
-
-    /**
-     * Revoked den API-Key.
-     * @returns {Promise<any>}
-     */
-    function revokeApiKey() {
-        return del('/settings/api-key');
-    }
-
-    // --------------------------------------------------------
     // GDT-Methoden
     // --------------------------------------------------------
 
@@ -601,14 +526,6 @@
         listAppointments: listAppointments,
         createAppointment: createAppointment,
         cancelAppointment: cancelAppointment,
-        getDashboardStats: getDashboardStats,
-        getModuleStatus: getModuleStatus,
-        getAuditLog: getAuditLog,
-        getProfile: getProfile,
-        updateProfile: updateProfile,
-        generateApiKey: generateApiKey,
-        getApiKey: getApiKey,
-        revokeApiKey: revokeApiKey,
         listGdtExports: listGdtExports,
         startGdtExport: startGdtExport,
         getAccessToken: getAccessToken,

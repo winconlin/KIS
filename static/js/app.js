@@ -3,11 +3,9 @@
  * Haupt-SPA: Hash-Router, Views, Toast-System, Modal-System
  *
  * Views:
- *  - #/dashboard
  *  - #/patients
  *  - #/patients/:id
  *  - #/appointments
- *  - #/settings
  */
 
 (function (global) {
@@ -44,20 +42,13 @@
                 info: '<svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'
             };
 
-            const titles = {
-                success: 'Erfolg',
-                error: 'Fehler',
-                warning: 'Warnung',
-                info: 'Information'
-            };
-
             const el = document.createElement('div');
             el.className = 'toast ' + type;
             el.setAttribute('role', 'alert');
             el.innerHTML =
                 (icons[type] || icons.info) +
                 '<div class="toast-content">' +
-                '<div class="toast-title">' + escapeHtml(title || titles[type]) + '</div>' +
+                (title ? '<div class="toast-title">' + escapeHtml(title) + '</div>' : '') +
                 '<div class="toast-message">' + escapeHtml(message) + '</div>' +
                 '</div>' +
                 '<button class="toast-close" aria-label="Schließen">' +
@@ -260,11 +251,9 @@
 
             // Routen registrieren
             routes = {
-                'dashboard': { view: renderDashboard, title: 'Dashboard' },
                 'patients': { view: renderPatients, title: 'Patienten' },
-                'patient-detail': { view: renderPatientDetail, title: 'Patienten-Detail' },
-                'appointments': { view: renderAppointments, title: 'Termine' },
-                'settings': { view: renderSettings, title: 'Einstellungen' }
+                'patient-detail': { view: renderPatientDetail, title: 'Patient' },
+                'appointments': { view: renderAppointments, title: 'Termine' }
             };
 
             window.addEventListener('hashchange', handleRouteChange);
@@ -294,7 +283,7 @@
          * Analysiert den Hash und rendert die passende View.
          */
         function handleRouteChange() {
-            const hash = window.location.hash || '#/dashboard';
+            const hash = window.location.hash || '#/patients';
             const path = hash.replace(/^#/, '');
 
             // Pfadsegmente
@@ -303,9 +292,7 @@
             let routeName = null;
             let params = {};
 
-            if (segments.length === 0) {
-                routeName = 'dashboard';
-            } else if (segments[0] === 'patients') {
+            if (segments.length === 0 || segments[0] === 'patients') {
                 if (segments.length >= 2) {
                     routeName = 'patient-detail';
                     params.id = decodeURIComponent(segments[1]);
@@ -314,10 +301,8 @@
                 }
             } else if (segments[0] === 'appointments') {
                 routeName = 'appointments';
-            } else if (segments[0] === 'settings') {
-                routeName = 'settings';
             } else {
-                routeName = 'dashboard';
+                routeName = 'patients';
             }
 
             // Title aktualisieren
@@ -387,12 +372,6 @@
                 case 'appointments':
                     bindAppointmentsEvents(params);
                     break;
-                case 'settings':
-                    bindSettingsEvents();
-                    break;
-                case 'dashboard':
-                    // Keine besonderen Events
-                    break;
             }
         }
 
@@ -409,146 +388,9 @@
         };
     })();
 
-    // --------------------------------------------------------
-    // View: Dashboard
-    // --------------------------------------------------------
-    async function renderDashboard() {
-        let statsHtml = '';
-        let modulesHtml = '';
-        let auditHtml = '';
-
-        // Paralleles Laden von Stats, Modulen und Audit
-        try {
-            const stats = await global.KISApi.getDashboardStats();
-            statsHtml = renderStats(stats);
-        } catch (e) {
-            statsHtml = renderCardGridFallback('Statistiken nicht verfügbar.');
-        }
-
-        try {
-            const modules = await global.KISApi.getModuleStatus();
-            modulesHtml = renderModuleStatus(modules);
-        } catch (e) {
-            modulesHtml = '<div class="empty-state"><div class="empty-state-title">Module-Status nicht verfügbar</div></div>';
-        }
-
-        try {
-            const audit = await global.KISApi.getAuditLog({ limit: 8 });
-            auditHtml = renderAuditLog(audit);
-        } catch (e) {
-            auditHtml = '<div class="empty-state"><div class="empty-state-title">Audit-Log nicht verfügbar</div></div>';
-        }
-
-        return '' +
-            '<div class="card-grid">' + statsHtml + '</div>' +
-            '<div class="detail-grid">' +
-            '<div class="card">' +
-            '<div class="card-header"><h2 class="card-title">Module-Status</h2></div>' +
-            modulesHtml +
-            '</div>' +
-            '<div class="card">' +
-            '<div class="card-header"><h2 class="card-title">Letzte Audit-Einträge</h2></div>' +
-            auditHtml +
-            '</div>' +
-            '</div>';
-    }
-
-    function renderStats(stats) {
-        if (!stats) return renderCardGridFallback('Keine Daten.');
-        // stats: { patients_total, patients_active, appointments_today, appointments_week, gdt_last_export, medico_sync_status }
-        const cards = [];
-
-        const items = [
-            { label: 'Gesamt-Patienten', value: stats.patients_total, sub: stats.patients_active + ' aktiv', icon: 'users', color: 'accent' },
-            { label: 'Termine heute', value: stats.appointments_today, sub: stats.appointments_week + ' diese Woche', icon: 'calendar', color: 'info' },
-            { label: 'Letzter GDT-Export', value: stats.gdt_last_export ? formatDate(stats.gdt_last_export) : '—', sub: 'GDT-Schnittstelle', icon: 'file', color: 'success' },
-            { label: 'MEDICO-Sync', value: stats.medico_sync_status || '—', sub: 'CGM MEDICO Migration', icon: 'sync', color: 'warning' }
-        ];
-
-        items.forEach(function (item) {
-            cards.push(
-                '<div class="card">' +
-                '<div class="card-header">' +
-                '<span class="card-title">' + escapeHtml(item.label) + '</span>' +
-                '</div>' +
-                '<div class="card-value">' + escapeHtml(String(item.value)) + '</div>' +
-                (item.sub ? '<div class="card-sub">' + escapeHtml(item.sub) + '</div>' : '') +
-                '</div>'
-            );
-        });
-
-        return cards.join('');
-    }
-
-    function renderCardGridFallback(msg) {
-        return '<div class="card"><div class="card-sub">' + escapeHtml(msg) + '</div></div>';
-    }
-
-    function renderModuleStatus(modules) {
-        if (!modules) return '<div class="empty-state"><div class="empty-state-title">Keine Daten</div></div>';
-
-        // modules: Array oder Object
-        let list = [];
-        if (Array.isArray(modules)) {
-            list = modules;
-        } else if (modules.modules) {
-            list = modules.modules;
-        } else {
-            list = Object.keys(modules).map(function (key) {
-                return { name: key, status: modules[key] };
-            });
-        }
-
-        return '<div class="module-status-list">' + list.map(function (m) {
-            const status = (m.status || 'unknown').toLowerCase();
-            const statusClass = (status === 'online' || status === 'active' || status === 'ok') ? 'online'
-                : (status === 'warning' || status === 'degraded') ? 'warning' : 'offline';
-            const statusLabel = statusClass === 'online' ? 'Online' : statusClass === 'warning' ? 'Eingeschränkt' : 'Offline';
-            return '' +
-                '<div class="module-status-item">' +
-                '<div class="module-status-icon ' + statusClass + '">' +
-                '<span class="status-dot ' + statusClass + '"></span>' +
-                '</div>' +
-                '<div class="module-status-info">' +
-                '<div class="module-status-name">' + escapeHtml(m.name || m.module || 'Unbekannt') + '</div>' +
-                '<div class="module-status-desc">' + escapeHtml(statusLabel) + '</div>' +
-                '</div>' +
-                '</div>';
-        }).join('') + '</div>';
-    }
-
-    function renderAuditLog(audit) {
-        if (!audit) return '<div class="empty-state"><div class="empty-state-title">Keine Einträge</div></div>';
-
-        let entries = [];
-        if (Array.isArray(audit)) entries = audit;
-        else if (audit.entries) entries = audit.entries;
-        else if (audit.data) entries = audit.data;
-
-        if (!entries.length) {
-            return '<div class="empty-state"><div class="empty-state-icon">📋</div><div class="empty-state-title">Keine Audit-Einträge</div></div>';
-        }
-
-        return '<ul class="audit-trail">' + entries.map(function (a) {
-            const action = a.action || a.type || 'Unbekannt';
-            const actor = a.actor || a.user || 'System';
-            const when = a.timestamp || a.created_at || '';
-            const target = a.target || a.entity || '';
-            return '' +
-                '<li class="audit-item">' +
-                '<div class="audit-icon">📝</div>' +
-                '<div class="audit-content">' +
-                '<div class="audit-action">' + escapeHtml(action) + (target ? ' — ' + escapeHtml(target) : '') + '</div>' +
-                '<div class="audit-meta">' + escapeHtml(actor) + ' · ' + escapeHtml(formatDateTime(when)) + '</div>' +
-                '</div>' +
-                '</li>';
-        }).join('') + '</ul>';
-    }
-
     function renderErrorState(err) {
         return '<div class="empty-state">' +
-            '<div class="empty-state-icon">⚠️</div>' +
-            '<div class="empty-state-title">Fehler beim Laden</div>' +
+            '<div class="empty-state-title">Laden fehlgeschlagen</div>' +
             '<div class="empty-state-text">' + escapeHtml(err.message || 'Unbekannter Fehler') + '</div>' +
             '</div>';
     }
@@ -579,21 +421,20 @@
             '<div class="search-bar">' +
             '<div class="search-input-wrapper">' +
             '<svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>' +
-            '<input type="search" class="form-input" id="patient-search" placeholder="Patienten suchen (Name, ID)…" ' +
+            '<input type="search" class="form-input" id="patient-search" placeholder="Name oder ID" ' +
             'value="' + escapeHtml(patientState.q) + '" aria-label="Patienten suchen">' +
             '</div>' +
             '<div class="filter-group">' +
-            '<label class="filter-label" for="patient-status-filter">Status:</label>' +
-            '<select class="form-select" id="patient-status-filter" aria-label="Status-Filter">' +
-            '<option value="">Alle</option>' +
+            '<select class="form-select" id="patient-status-filter" aria-label="Status">' +
+            '<option value="">Alle Patienten</option>' +
             '<option value="active"' + (patientState.status === 'active' ? ' selected' : '') + '>Aktiv</option>' +
             '<option value="inactive"' + (patientState.status === 'inactive' ? ' selected' : '') + '>Inaktiv</option>' +
             '</select>' +
             '</div>' +
-            '<button class="btn btn-primary" id="patient-new-btn">+ Neuer Patient</button>' +
+            '<button class="btn btn-primary" id="patient-new-btn">Patient anlegen</button>' +
             '</div>' +
             '<div class="table-wrapper">' +
-            (patients.length ? renderPatientsTable(patients) : renderEmptyState('Keine Patienten gefunden', 'Passen Sie die Suche an oder legen Sie einen neuen Patienten an.')) +
+            (patients.length ? renderPatientsTable(patients) : renderEmptyState('Keine Patienten gefunden')) +
             '</div>' +
             renderPagination(pages, patientState.page, total, 'patient');
     }
@@ -625,28 +466,24 @@
             const dob = p.birth_date || p.geburtsdatum || '';
             const gender = p.gender || p.geschlecht || '';
             const status = p.status || 'active';
-            const statusBadge = status === 'active'
-                ? '<span class="badge badge-success">Aktiv</span>'
-                : '<span class="badge badge-neutral">Inaktiv</span>';
+            const statusBadge = status === 'active' ? '' : ' <span class="badge badge-neutral">Inaktiv</span>';
             return '' +
-                '<tr class="clickable" data-patient-id="' + escapeHtml(String(id)) + '">' +
-                '<td>' + escapeHtml(String(id)) + '</td>' +
-                '<td><strong>' + escapeHtml(name || '—') + '</strong></td>' +
+                '<tr class="clickable" data-patient-id="' + escapeHtml(String(id)) + '" tabindex="0">' +
+                '<td><strong>' + escapeHtml(name || '—') + '</strong>' + statusBadge + '</td>' +
                 '<td>' + escapeHtml(formatDate(dob)) + '</td>' +
                 '<td>' + escapeHtml(gender) + '</td>' +
-                '<td>' + statusBadge + '</td>' +
+                '<td class="mono">' + escapeHtml(String(id)) + '</td>' +
                 '</tr>';
         }).join('');
 
         return '' +
-            '<table class="table" aria-label="Patienten-Liste">' +
+            '<table class="table" aria-label="Patienten">' +
             '<thead>' +
             '<tr>' +
-            '<th scope="col">ID</th>' +
             '<th scope="col">Name</th>' +
             '<th scope="col">Geburtsdatum</th>' +
             '<th scope="col">Geschlecht</th>' +
-            '<th scope="col">Status</th>' +
+            '<th scope="col">ID</th>' +
             '</tr>' +
             '</thead>' +
             '<tbody>' + rows + '</tbody>' +
@@ -655,7 +492,6 @@
 
     function renderEmptyState(title, text) {
         return '<div class="empty-state">' +
-            '<div class="empty-state-icon">🔍</div>' +
             '<div class="empty-state-title">' + escapeHtml(title) + '</div>' +
             (text ? '<div class="empty-state-text">' + escapeHtml(text) + '</div>' : '') +
             '</div>';
@@ -676,7 +512,7 @@
 
         return '' +
             '<div class="pagination">' +
-            '<span class="pagination-info">' + from + '–' + to + ' von ' + total + ' Einträgen</span>' +
+            '<span class="pagination-info">' + from + '–' + to + ' von ' + total + '</span>' +
             '<div class="pagination-controls">' +
             '<button class="pagination-btn" data-page="' + Math.max(1, current - 1) + '" ' + (current <= 1 ? 'disabled' : '') + '>‹ Zurück</button>' +
             pageButtons +
@@ -719,12 +555,16 @@
         }
 
         if (tbody) {
-            tbody.addEventListener('click', function (e) {
+            const openRow = function (e) {
                 const row = e.target.closest('tr[data-patient-id]');
                 if (row) {
                     const id = row.getAttribute('data-patient-id');
                     Router.navigate('#/patients/' + encodeURIComponent(id));
                 }
+            };
+            tbody.addEventListener('click', openRow);
+            tbody.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') openRow(e);
             });
         }
 
@@ -744,16 +584,16 @@
     // --------------------------------------------------------
     function openPatientModal(patient) {
         const isEdit = !!patient;
-        const title = isEdit ? 'Patient bearbeiten' : 'Neuer Patient';
+        const title = isEdit ? 'Patient bearbeiten' : 'Patient anlegen';
 
         const body = '' +
             '<form id="patient-form">' +
             '<div class="form-group">' +
-            '<label class="form-label" for="pf-lastname">Nachname *</label>' +
+            '<label class="form-label" for="pf-lastname">Nachname</label>' +
             '<input type="text" class="form-input" id="pf-lastname" name="last_name" value="' + escapeHtml(patient ? patient.last_name || patient.nachname || '' : '') + '" required>' +
             '</div>' +
             '<div class="form-group">' +
-            '<label class="form-label" for="pf-firstname">Vorname *</label>' +
+            '<label class="form-label" for="pf-firstname">Vorname</label>' +
             '<input type="text" class="form-input" id="pf-firstname" name="first_name" value="' + escapeHtml(patient ? patient.first_name || patient.vorname || '' : '') + '" required>' +
             '</div>' +
             '<div class="form-group">' +
@@ -793,7 +633,7 @@
 
         const footer = '' +
             '<button class="btn btn-secondary" data-modal-close>Abbrechen</button>' +
-            '<button class="btn btn-primary" id="patient-save-btn">' + (isEdit ? 'Speichern' : 'Anlegen') + '</button>';
+            '<button class="btn btn-primary" id="patient-save-btn">' + (isEdit ? 'Änderungen speichern' : 'Patient anlegen') + '</button>';
 
         KISModal.open(title, body, {
             footerHtml: footer,
@@ -836,10 +676,10 @@
         try {
             if (existing) {
                 await global.KISApi.updatePatient(existing.id, data);
-                KISToast.show('Patient erfolgreich aktualisiert.', 'success');
+                KISToast.show('Patient gespeichert.', 'success');
             } else {
                 await global.KISApi.createPatient(data);
-                KISToast.show('Patient erfolgreich angelegt.', 'success');
+                KISToast.show('Patient angelegt.', 'success');
             }
             KISModal.close();
             Router.handleRouteChangePublic();
@@ -871,30 +711,26 @@
         const dob = patient.birth_date || patient.geburtsdatum || '';
         const gender = patient.gender || patient.geschlecht || '';
         const status = patient.status || 'active';
-        const statusBadge = status === 'active'
-            ? '<span class="badge badge-success">Aktiv</span>'
-            : '<span class="badge badge-neutral">Inaktiv</span>';
+        const statusBadge = status === 'active' ? '' : '<span class="badge badge-neutral">Inaktiv</span>';
 
-        // Alter berechnen
-        let age = '—';
-        if (dob) {
-            try {
-                const d = new Date(dob);
-                const now = new Date();
-                age = (now.getFullYear() - d.getFullYear()) + ' Jahre';
-            } catch (e) {
-            }
+        // Alter in vollendeten Jahren
+        let age = '';
+        const d = dob ? new Date(dob) : null;
+        if (d && !isNaN(d)) {
+            const now = new Date();
+            let years = now.getFullYear() - d.getFullYear();
+            if (now.getMonth() < d.getMonth() || (now.getMonth() === d.getMonth() && now.getDate() < d.getDate())) years--;
+            age = years + ' Jahre';
         }
 
         const body = '' +
             '<div class="detail-header">' +
             '<div>' +
-            '<h2 class="detail-title">' + escapeHtml(name || 'Unbekannt') + '</h2>' +
-            '<div class="detail-subtitle">ID: ' + escapeHtml(String(id)) + ' · ' + statusBadge + '</div>' +
+            '<h2 class="detail-title">' + escapeHtml(name || 'Unbekannt') + ' ' + statusBadge + '</h2>' +
             '</div>' +
             '<div class="detail-actions">' +
-            '<button class="btn btn-secondary" id="patient-edit-btn">✏️ Bearbeiten</button>' +
-            '<a class="btn btn-secondary" href="#/patients">← Zurück</a>' +
+            '<a class="btn btn-secondary" href="#/patients">Zur Patientenliste</a>' +
+            '<button class="btn btn-secondary" id="patient-edit-btn">Patient bearbeiten</button>' +
             '</div>' +
             '</div>' +
 
@@ -902,21 +738,19 @@
             '<button class="tab active" role="tab" data-tab="stammdaten" aria-selected="true">Stammdaten</button>' +
             '<button class="tab" role="tab" data-tab="termine" aria-selected="false">Termine</button>' +
             '<button class="tab" role="tab" data-tab="medikamente" aria-selected="false">Medikamente</button>' +
-            '<button class="tab" role="tab" data-tab="audit" aria-selected="false">Audit-Trail</button>' +
+            '<button class="tab" role="tab" data-tab="audit" aria-selected="false">Protokoll</button>' +
             '</div>' +
 
             '<div class="tab-content active" id="tab-stammdaten" role="tabpanel">' +
             '<div class="detail-grid">' +
             '<div class="card">' +
-            '<div class="card-header"><h3 class="card-title">Personendaten</h3></div>' +
-            detailField('Nachname', patient.last_name || patient.nachname) +
-            detailField('Vorname', patient.first_name || patient.vorname) +
-            detailField('Geburtsdatum', formatDate(dob)) +
-            detailField('Alter', age) +
+            '<div class="card-header"><h3 class="card-title">Person</h3></div>' +
+            detailField('Geburtsdatum', formatDate(dob) + (age ? ' (' + age + ')' : '')) +
             detailField('Geschlecht', gender) +
+            detailField('Patienten-ID', String(id)) +
             '</div>' +
             '<div class="card">' +
-            '<div class="card-header"><h3 class="card-title">Kontaktdaten & Adresse</h3></div>' +
+            '<div class="card-header"><h3 class="card-title">Kontakt</h3></div>' +
             detailField('Telefon', patient.phone || patient.telefon) +
             detailField('E-Mail', patient.email || patient.e_mail) +
             detailField('Straße', patient.street || patient.strasse || patient.straße) +
@@ -952,7 +786,8 @@
     function bindPatientDetailEvents(params) {
         const id = params.id;
 
-        // Tabs
+        // Tabs (Inhalte werden beim ersten Öffnen geladen)
+        const loadedTabs = {};
         const tabs = document.querySelectorAll('#content .tab');
         tabs.forEach(function (tab) {
             tab.addEventListener('click', function () {
@@ -970,6 +805,10 @@
                 });
                 const content = document.getElementById('tab-' + tabName);
                 if (content) content.classList.add('active');
+                if (tabName !== 'stammdaten' && !loadedTabs[tabName]) {
+                    loadedTabs[tabName] = true;
+                    loadPatientTab(tabName, id);
+                }
             });
         });
 
@@ -986,8 +825,6 @@
             });
         }
 
-        // Lazy-Loading der Tabs
-        loadPatientTab('termine', id);
     }
 
     async function loadPatientTab(tabName, id) {
@@ -1000,30 +837,30 @@
                 const list = Array.isArray(appts) ? appts : (appts.items || appts.appointments || []);
                 container.innerHTML = list.length
                     ? renderAppointmentsList(list)
-                    : renderEmptyState('Keine Termine', 'Dieser Patient hat keine Termine.');
+                    : renderEmptyState('Keine Termine');
             } else if (tabName === 'medikamente') {
                 // Medikation über Patient-Endpunkt
                 const data = await global.KISApi.get('/patients/' + encodeURIComponent(id) + '/medications');
                 const meds = Array.isArray(data) ? data : (data.medications || data.items || []);
                 container.innerHTML = meds.length
                     ? renderMedicationsList(meds)
-                    : renderEmptyState('Keine Medikamente', 'Keine Medikation verordnet.');
+                    : renderEmptyState('Keine Medikation verordnet');
             } else if (tabName === 'audit') {
                 const audit = await global.KISApi.getPatientAudit(id);
                 const entries = Array.isArray(audit) ? audit : (audit.entries || audit.items || []);
-                container.innerHTML = '<ul class="audit-trail">' + entries.map(function (a) {
-                    const action = a.action || a.type || 'Unbekannt';
-                    const actor = a.actor || a.user || 'System';
-                    const when = a.timestamp || a.created_at || '';
-                    return '' +
-                        '<li class="audit-item">' +
-                        '<div class="audit-icon">📝</div>' +
-                        '<div class="audit-content">' +
-                        '<div class="audit-action">' + escapeHtml(action) + '</div>' +
-                        '<div class="audit-meta">' + escapeHtml(actor) + ' · ' + escapeHtml(formatDateTime(when)) + '</div>' +
-                        '</div>' +
-                        '</li>';
-                }).join('') + '</ul>';
+                container.innerHTML = entries.length ? '<table class="table" aria-label="Protokoll">' +
+                    '<thead><tr><th>Zeitpunkt</th><th>Aktion</th><th>Benutzer</th></tr></thead>' +
+                    '<tbody>' + entries.map(function (a) {
+                        const action = a.action || a.type || 'Unbekannt';
+                        const actor = a.actor || a.user || 'System';
+                        const when = a.timestamp || a.created_at || '';
+                        return '<tr>' +
+                            '<td>' + escapeHtml(formatDateTime(when)) + '</td>' +
+                            '<td>' + escapeHtml(action) + '</td>' +
+                            '<td>' + escapeHtml(actor) + '</td>' +
+                            '</tr>';
+                    }).join('') + '</tbody></table>'
+                    : renderEmptyState('Keine Protokolleinträge');
             }
         } catch (e) {
             container.innerHTML = renderErrorState(e);
@@ -1040,8 +877,7 @@
                 const status = a.status || 'geplant';
                 const badge = (status === 'storniert' || status === 'abgesagt')
                     ? '<span class="badge badge-danger">Storniert</span>'
-                    : (status === 'abgeschlossen' ? '<span class="badge badge-success">Abgeschlossen</span>'
-                    : '<span class="badge badge-info">Geplant</span>');
+                    : (status === 'abgeschlossen' ? 'Abgeschlossen' : 'Geplant');
                 return '<tr>' +
                     '<td>' + escapeHtml(formatDateTime(when)) + '</td>' +
                     '<td>' + escapeHtml(type) + '</td>' +
@@ -1059,9 +895,7 @@
                 const dosage = m.dosage || m.dose || '—';
                 const prescribed = m.prescribed_at || m.started_at || '';
                 const status = m.status || 'aktiv';
-                const badge = status === 'aktiv'
-                    ? '<span class="badge badge-success">Aktiv</span>'
-                    : '<span class="badge badge-neutral">' + escapeHtml(status) + '</span>';
+                const badge = status === 'aktiv' ? 'Aktiv' : escapeHtml(status);
                 return '<tr>' +
                     '<td>' + escapeHtml(name) + '</td>' +
                     '<td>' + escapeHtml(dosage) + '</td>' +
@@ -1112,21 +946,20 @@
         return '' +
             '<div class="search-bar">' +
             '<div class="filter-group">' +
-            '<button class="btn btn-secondary btn-sm" id="cal-prev">‹</button>' +
+            '<button class="btn btn-secondary btn-sm" id="cal-prev" aria-label="Vorheriger Monat">‹</button>' +
             '<span class="filter-label cal-title" id="cal-title">' +
             monthNames[month] + ' ' + year +
             '</span>' +
-            '<button class="btn btn-secondary btn-sm" id="cal-next">›</button>' +
+            '<button class="btn btn-secondary btn-sm" id="cal-next" aria-label="Nächster Monat">›</button>' +
             '<button class="btn btn-secondary btn-sm" id="cal-today">Heute</button>' +
             '</div>' +
             '<div class="filter-group">' +
-            '<label class="filter-label">Ansicht:</label>' +
-            '<select class="form-select" id="cal-view" aria-label="Kalender-Ansicht">' +
+            '<select class="form-select" id="cal-view" aria-label="Ansicht">' +
             '<option value="month"' + (calendarState.view === 'month' ? ' selected' : '') + '>Monat</option>' +
             '<option value="day"' + (calendarState.view === 'day' ? ' selected' : '') + '>Tag</option>' +
             '</select>' +
             '</div>' +
-            '<button class="btn btn-primary" id="appt-new-btn">+ Neuer Termin</button>' +
+            '<button class="btn btn-primary" id="appt-new-btn">Termin anlegen</button>' +
             '</div>' +
             (calendarState.view === 'month' ? monthHtml : dayHtml);
     }
@@ -1217,12 +1050,12 @@
         const header = '' +
             '<div class="day-view-header">' +
             '<h2 class="day-view-title">' + date.toLocaleDateString('de-DE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + '</h2>' +
-            '<button class="btn btn-secondary btn-sm" id="day-back-month">← Monatsansicht</button>' +
+            '<button class="btn btn-secondary btn-sm" id="day-back-month">Zur Monatsansicht</button>' +
             '</div>';
 
         if (!dayAppts.length) {
             return '<div class="day-view">' + header +
-                renderEmptyState('Keine Termine', 'Für diesen Tag sind keine Termine geplant.') +
+                renderEmptyState('Keine Termine an diesem Tag') +
                 '</div>';
         }
 
@@ -1234,9 +1067,7 @@
                 const practitioner = a.practitioner || a.doctor || '—';
                 const status = a.status || 'geplant';
                 const badge = (status === 'storniert' || status === 'abgesagt')
-                    ? '<span class="badge badge-danger">Storniert</span>'
-                    : (status === 'abgeschlossen' ? '<span class="badge badge-success">Abgeschlossen</span>'
-                    : '<span class="badge badge-info">Geplant</span>');
+                    ? '<span class="badge badge-danger">Storniert</span>' : '';
                 return '' +
                     '<div class="timeline-item">' +
                     '<div class="timeline-time">' + escapeHtml(formatTime(start)) + (end ? ' – ' + escapeHtml(formatTime(end)) : '') + '</div>' +
@@ -1324,19 +1155,17 @@
         const body = '' +
             '<form id="appt-form">' +
             '<div class="form-group">' +
-            '<label class="form-label" for="af-patient">Patient *</label>' +
+            '<label class="form-label" for="af-patient">Patient</label>' +
             '<select class="form-select" id="af-patient" name="patient_id" required>' +
-            '<option value="">Bitte wählen…</option>' +
-            '<option value="__search">🔍 Patient suchen…</option>' +
+            '<option value="">Bitte wählen</option>' +
             '</select>' +
-            '<span class="form-hint">Patientenliste wird bei Auswahl geladen.</span>' +
             '</div>' +
             '<div class="form-group">' +
-            '<label class="form-label" for="af-type">Terminart *</label>' +
-            '<input type="text" class="form-input" id="af-type" name="type" placeholder="z. B. Beratung, OP, Nachsorge" required>' +
+            '<label class="form-label" for="af-type">Terminart</label>' +
+            '<input type="text" class="form-input" id="af-type" name="type" required>' +
             '</div>' +
             '<div class="form-group">' +
-            '<label class="form-label" for="af-start">Start *</label>' +
+            '<label class="form-label" for="af-start">Beginn</label>' +
             '<input type="datetime-local" class="form-input" id="af-start" name="start" value="' +
             tomorrow.toISOString().slice(0, 16) + '" required>' +
             '</div>' +
@@ -1346,7 +1175,7 @@
             '</div>' +
             '<div class="form-group">' +
             '<label class="form-label" for="af-practitioner">Behandler</label>' +
-            '<input type="text" class="form-input" id="af-practitioner" name="practitioner" placeholder="Name des Behandlers">' +
+            '<input type="text" class="form-input" id="af-practitioner" name="practitioner">' +
             '</div>' +
             '<div class="form-group">' +
             '<label class="form-label" for="af-notes">Notizen</label>' +
@@ -1358,7 +1187,7 @@
             '<button class="btn btn-secondary" data-modal-close>Abbrechen</button>' +
             '<button class="btn btn-primary" id="appt-save-btn">Termin anlegen</button>';
 
-        KISModal.open('Neuer Termin', body, {
+        KISModal.open('Termin anlegen', body, {
             footerHtml: footer,
             onOpen: function (modal) {
                 // Patienten laden und füllen
@@ -1410,7 +1239,7 @@
             return;
         }
         if (!data.start) {
-            KISToast.show('Bitte einen Startzeitpunkt wählen.', 'warning');
+            KISToast.show('Bitte einen Beginn wählen.', 'warning');
             return;
         }
 
@@ -1419,244 +1248,13 @@
 
         try {
             await global.KISApi.createAppointment(data);
-            KISToast.show('Termin erfolgreich angelegt.', 'success');
+            KISToast.show('Termin angelegt.', 'success');
             KISModal.close();
             Router.handleRouteChangePublic();
         } catch (e) {
             KISToast.show(e.message || 'Termin konnte nicht angelegt werden.', 'error');
             if (saveBtn) saveBtn.disabled = false;
         }
-    }
-
-    // --------------------------------------------------------
-    // View: Einstellungen
-    // --------------------------------------------------------
-    async function renderSettings() {
-        let profile = {};
-        let apiKey = '';
-        try {
-            profile = await global.KISApi.getProfile();
-        } catch (e) {
-            // leer
-        }
-        try {
-            const keyData = await global.KISApi.getApiKey();
-            apiKey = keyData.key || keyData.api_key || (typeof keyData === 'string' ? keyData : '');
-        } catch (e) {
-            // kein Key
-        }
-
-        const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
-
-        return '' +
-            '<div class="settings-section">' +
-            '<h3 class="settings-section-title">Profil</h3>' +
-            '<div class="settings-row">' +
-            '<div class="settings-row-info">' +
-            '<div class="settings-row-label">Anzeigename</div>' +
-            '<div class="settings-row-description">' + escapeHtml(profile.full_name || profile.display_name || '—') + '</div>' +
-            '</div>' +
-            '<div class="settings-row-control">' +
-            '<button class="btn btn-secondary btn-sm" id="edit-profile-btn">Bearbeiten</button>' +
-            '</div>' +
-            '</div>' +
-            '<div class="settings-row">' +
-            '<div class="settings-row-info">' +
-            '<div class="settings-row-label">E-Mail</div>' +
-            '<div class="settings-row-description">' + escapeHtml(profile.email || '—') + '</div>' +
-            '</div>' +
-            '</div>' +
-            '<div class="settings-row">' +
-            '<div class="settings-row-info">' +
-            '<div class="settings-row-label">Rolle</div>' +
-            '<div class="settings-row-description">' + escapeHtml(profile.role || profile.role_name || '—') + '</div>' +
-            '</div>' +
-            '</div>' +
-            '</div>' +
-
-            '<div class="settings-section">' +
-            '<h3 class="settings-section-title">Erscheinungsbild</h3>' +
-            '<div class="settings-row">' +
-            '<div class="settings-row-info">' +
-            '<div class="settings-row-label">Theme</div>' +
-            '<div class="settings-row-description">Farbschema der Oberfläche wählen.</div>' +
-            '</div>' +
-            '<div class="settings-row-control">' +
-            '<div class="theme-switch">' +
-            '<button class="theme-option' + (currentTheme === 'dark' ? ' active' : '') + '" data-theme-option="dark">🌙 Dark</button>' +
-            '<button class="theme-option' + (currentTheme === 'light' ? ' active' : '') + '" data-theme-option="light">☀️ Light</button>' +
-            '</div>' +
-            '</div>' +
-            '</div>' +
-            '</div>' +
-
-            '<div class="settings-section">' +
-            '<h3 class="settings-section-title">API-Schlüssel</h3>' +
-            '<div class="settings-row">' +
-            '<div class="settings-row-info">' +
-            '<div class="settings-row-label">Aktueller Schlüssel</div>' +
-            '<div class="settings-row-description">Für den Zugriff auf die KIS-REST-API.</div>' +
-            '</div>' +
-            '</div>' +
-            '</div>' +
-            '<div class="settings-row">' +
-            '<div class="settings-row-info">' +
-            '<div class="api-key-display">' +
-            '<div class="api-key-value" id="api-key-value">' + escapeHtml(apiKey || 'Kein Schlüssel vorhanden') + '</div>' +
-            '<div class="api-key-actions">' +
-            '<button class="btn btn-secondary btn-sm" id="api-copy-btn" aria-label="Schlüssel kopieren">Kopieren</button>' +
-            '<button class="btn btn-secondary btn-sm" id="api-revoke-btn" aria-label="Schlüssel widerrufen">Widerrufen</button>' +
-            '<button class="btn btn-primary btn-sm" id="api-generate-btn">Neu generieren</button>' +
-            '</div>' +
-            '</div>' +
-            '</div>' +
-            '</div>' +
-            '</div>';
-    }
-
-    function bindSettingsEvents() {
-        const editProfileBtn = document.getElementById('edit-profile-btn');
-        const themeOptions = document.querySelectorAll('.theme-option');
-        const copyBtn = document.getElementById('api-copy-btn');
-        const revokeBtn = document.getElementById('api-revoke-btn');
-        const generateBtn = document.getElementById('api-generate-btn');
-
-        if (editProfileBtn) {
-            editProfileBtn.addEventListener('click', openProfileModal);
-        }
-
-        themeOptions.forEach(function (btn) {
-            btn.addEventListener('click', function () {
-                const theme = btn.getAttribute('data-theme-option');
-                document.documentElement.setAttribute('data-theme', theme);
-                try {
-                    localStorage.setItem('kis_theme', theme);
-                } catch (e) {
-                }
-                // Active-State
-                themeOptions.forEach(function (b) { b.classList.remove('active'); });
-                btn.classList.add('active');
-            });
-        });
-
-        if (copyBtn) {
-            copyBtn.addEventListener('click', function () {
-                const valueEl = document.getElementById('api-key-value');
-                const value = valueEl ? valueEl.textContent.trim() : '';
-                if (!value || value === 'Kein Schlüssel vorhanden') return;
-                copyToClipboard(value);
-                KISToast.show('API-Schlüssel kopiert.', 'success');
-            });
-        }
-
-        if (revokeBtn) {
-            revokeBtn.addEventListener('click', function () {
-                KISModal.open('API-Schlüssel widerrufen',
-                    '<p>Sind Sie sicher? Alle Anwendungen, die diesen Schlüssel verwenden, verlieren den Zugang.</p>',
-                    {
-                        footerHtml: '' +
-                            '<button class="btn btn-secondary" data-modal-close>Abbrechen</button>' +
-                            '<button class="btn btn-danger" id="api-revoke-confirm">Widerrufen</button>',
-                        onOpen: function (modal) {
-                            modal.querySelector('#api-revoke-confirm').addEventListener('click', function () {
-                                global.KISApi.revokeApiKey().then(function () {
-                                    KISToast.show('API-Schlüssel widerrufen.', 'info');
-                                    KISModal.close();
-                                    Router.handleRouteChangePublic();
-                                }).catch(function (e) {
-                                    KISToast.show(e.message, 'error');
-                                });
-                            });
-                        }
-                    }
-                );
-            });
-        }
-
-        if (generateBtn) {
-            generateBtn.addEventListener('click', function () {
-                global.KISApi.generateApiKey().then(function (data) {
-                    const key = data.key || data.api_key || (typeof data === 'string' ? data : '');
-                    const valueEl = document.getElementById('api-key-value');
-                    if (valueEl) valueEl.textContent = key;
-                    KISToast.show('Neuer API-Schlüssel generiert.', 'success');
-                    // Warnung: Schlüssel nur einmal sichtbar
-                    setTimeout(function () {
-                        KISToast.show('Hinweis: Der Schlüssel wird nur einmal angezeigt.', 'warning');
-                    }, 1000);
-                }).catch(function (e) {
-                    KISToast.show(e.message, 'error');
-                });
-            });
-        }
-    }
-
-    function openProfileModal() {
-        global.KISApi.getProfile().then(function (profile) {
-            const body = '' +
-                '<form id="profile-form">' +
-                '<div class="form-group">' +
-                '<label class="form-label" for="pf-name">Anzeigename</label>' +
-                '<input type="text" class="form-input" id="pf-name" name="full_name" value="' + escapeHtml(profile.full_name || profile.display_name || '') + '">' +
-                '</div>' +
-                '<div class="form-group">' +
-                '<label class="form-label" for="pf-email">E-Mail</label>' +
-                '<input type="email" class="form-input" id="pf-email" name="email" value="' + escapeHtml(profile.email || '') + '">' +
-                '</div>' +
-                '</form>';
-
-            KISModal.open('Profil bearbeiten', body, {
-                footerHtml: '' +
-                    '<button class="btn btn-secondary" data-modal-close>Abbrechen</button>' +
-                    '<button class="btn btn-primary" id="profile-save-btn">Speichern</button>',
-                onOpen: function (modal) {
-                    modal.querySelector('#profile-save-btn').addEventListener('click', function () {
-                        const form = modal.querySelector('#profile-form');
-                        const data = {
-                            full_name: form.full_name.value.trim(),
-                            email: form.email.value.trim()
-                        };
-                        global.KISApi.updateProfile(data).then(function () {
-                            KISToast.show('Profil aktualisiert.', 'success');
-                            KISModal.close();
-                            Router.handleRouteChangePublic();
-                        }).catch(function (e) {
-                            KISToast.show(e.message, 'error');
-                        });
-                    });
-                }
-            });
-        }).catch(function (e) {
-            KISToast.show(e.message, 'error');
-        });
-    }
-
-    /**
-     * Kopiert Text in die Zwischenablage.
-     * @param {string} text
-     */
-    function copyToClipboard(text) {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(text).catch(function () {
-                fallbackCopy(text);
-            });
-        } else {
-            fallbackCopy(text);
-        }
-    }
-
-    function fallbackCopy(text) {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        try {
-            document.execCommand('copy');
-        } catch (e) {
-        }
-        document.body.removeChild(ta);
     }
 
     // --------------------------------------------------------
