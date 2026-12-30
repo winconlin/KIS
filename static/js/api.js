@@ -333,7 +333,9 @@
     async function login(email, password, totp) {
         const body = { email: email, password: password };
         if (totp) body.totp_code = totp;
-        const response = await fetch(API_BASE + '/auth/login', {
+        let response;
+        try {
+            response = await fetch(API_BASE + '/auth/login', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -341,7 +343,10 @@
             },
             body: JSON.stringify(body),
             credentials: 'same-origin'
-        });
+            });
+        } catch (networkError) {
+            throw new ApiError(0, 'NETWORK_ERROR', 'Server nicht erreichbar. Bitte Verbindung prüfen.');
+        }
         const data = response.ok ? await response.json() : (await response.json().catch(() => null));
         if (response.ok) {
             const payload = (data && data.data) ? data.data : data;
@@ -351,13 +356,21 @@
             }
             return payload;
         }
-        // MFA erforderlich?
-        if (data && data.data && data.data.mfa_required) {
-            throw Object.assign(new ApiError(401, 'MFA_REQUIRED', 'MFA-Code erforderlich.'), { mfaRequired: true });
+        // Der Server antwortet mit { error: "<Meldung>" }. Falsche Daten und
+        // gesperrte Konten beantwortet er bewusst gleich (401).
+        const serverMessage = (data && typeof data.error === 'string') ? data.error : '';
+        if (response.status === 401 && !totp && /MFA/i.test(serverMessage)) {
+            throw new ApiError(401, 'MFA_REQUIRED', serverMessage);
         }
-        let code = (data && data.error) || 'LOGIN_FAILED';
-        let msg = (data && data.message) || 'Anmeldung fehlgeschlagen.';
-        throw new ApiError(response.status, code, msg);
+        if (response.status === 401) {
+            throw new ApiError(401, totp ? 'MFA_INVALID' : 'INVALID_CREDENTIALS', serverMessage);
+        }
+        if (response.status === 429) {
+            throw new ApiError(429, 'RATE_LIMITED', 'Zu viele Anmeldeversuche. Bitte kurz warten.');
+        }
+        throw new ApiError(response.status, 'LOGIN_FAILED', response.status >= 500
+            ? 'Serverfehler. Bitte später erneut versuchen.'
+            : (serverMessage || 'Anmeldung fehlgeschlagen.'));
     }
 
     /**
@@ -374,11 +387,11 @@
     }
 
     /**
-     * Lädt die aktuelle Benutzer-Info.
+     * Lädt Rolle und Rechte des angemeldeten Benutzers.
      * @returns {Promise<Object>}
      */
     function me() {
-        return get('/auth/me');
+        return get('/me');
     }
 
     // --------------------------------------------------------

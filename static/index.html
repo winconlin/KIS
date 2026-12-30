@@ -21,14 +21,15 @@
 
             <form id="login-form" class="login-form" novalidate>
                 <div class="form-group">
-                    <label for="login-email" class="form-label">E-Mail-Adresse</label>
+                    <label for="login-email" class="form-label">Benutzername oder E-Mail</label>
                     <input
-                        type="email"
+                        type="text"
                         id="login-email"
-                        name="email"
+                        name="login"
                         class="form-input"
-                        placeholder="name@klinik.de"
-                        autocomplete="email"
+                        autocomplete="username"
+                        autocapitalize="none"
+                        spellcheck="false"
                         required
                         aria-describedby="login-email-error"
                     >

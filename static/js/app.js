@@ -382,6 +382,7 @@
             init: init,
             start: start,
             stop: stop,
+            refresh: handleRouteChange,
             navigate: function (hash) {
                 window.location.hash = hash;
             }
@@ -1293,8 +1294,8 @@
     const _origStart = Router.start;
     Router.start = function () {
         if (_routerStarted) {
-            // Bereits gestartet → nur handleRouteChange
-            handleRouteChange();
+            // Bereits gestartet (erneute Anmeldung) → aktuelle Route neu zeichnen
+            Router.refresh();
             return;
         }
         _routerStarted = true;
@@ -1302,7 +1303,15 @@
     };
     Router.handleRouteChangePublic = function () {
         if (!_routerStarted) return;
-        handleRouteChange();
+        Router.refresh();
     };
+
+    // Einstieg: Die Skripte stehen am Ende von <body>, das DOM ist also
+    // vorhanden. Anmeldung verdrahten und eine gespeicherte Sitzung
+    // übernehmen oder die Anmeldemaske zeigen.
+    if (global.KISAuth) {
+        global.KISAuth.init();
+        global.KISAuth.restoreSession();
+    }
 
 })(window);
