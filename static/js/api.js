@@ -333,7 +333,9 @@
     async function login(email, password, totp) {
         const body = { email: email, password: password };
         if (totp) body.totp_code = totp;
-        const response = await fetch(API_BASE + '/auth/login', {
+        let response;
+        try {
+            response = await fetch(API_BASE + '/auth/login', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -341,7 +343,10 @@
             },
             body: JSON.stringify(body),
             credentials: 'same-origin'
-        });
+            });
+        } catch (networkError) {
+            throw new ApiError(0, 'NETWORK_ERROR', 'Server nicht erreichbar. Bitte Verbindung prüfen.');
+        }
         const data = response.ok ? await response.json() : (await response.json().catch(() => null));
         if (response.ok) {
             const payload = (data && data.data) ? data.data : data;
@@ -351,13 +356,21 @@
             }
             return payload;
         }
-        // MFA erforderlich?
-        if (data && data.data && data.data.mfa_required) {
-            throw Object.assign(new ApiError(401, 'MFA_REQUIRED', 'MFA-Code erforderlich.'), { mfaRequired: true });
+        // Der Server antwortet mit { error: "<Meldung>" }. Falsche Daten und
+        // gesperrte Konten beantwortet er bewusst gleich (401).
+        const serverMessage = (data && typeof data.error === 'string') ? data.error : '';
+        if (response.status === 401 && !totp && /MFA/i.test(serverMessage)) {
+            throw new ApiError(401, 'MFA_REQUIRED', serverMessage);
         }
-        let code = (data && data.error) || 'LOGIN_FAILED';
-        let msg = (data && data.message) || 'Anmeldung fehlgeschlagen.';
-        throw new ApiError(response.status, code, msg);
+        if (response.status === 401) {
+            throw new ApiError(401, totp ? 'MFA_INVALID' : 'INVALID_CREDENTIALS', serverMessage);
+        }
+        if (response.status === 429) {
+            throw new ApiError(429, 'RATE_LIMITED', 'Zu viele Anmeldeversuche. Bitte kurz warten.');
+        }
+        throw new ApiError(response.status, 'LOGIN_FAILED', response.status >= 500
+            ? 'Serverfehler. Bitte später erneut versuchen.'
+            : (serverMessage || 'Anmeldung fehlgeschlagen.'));
     }
 
     /**
@@ -374,11 +387,11 @@
     }
 
     /**
-     * Lädt die aktuelle Benutzer-Info.
+     * Lädt Rolle und Rechte des angemeldeten Benutzers.
      * @returns {Promise<Object>}
      */
     function me() {
-        return get('/auth/me');
+        return get('/me');
     }
 
     // --------------------------------------------------------
@@ -465,81 +478,6 @@
     }
 
     // --------------------------------------------------------
-    // Dashboard-Methoden
-    // --------------------------------------------------------
-
-    /**
-     * Holt Dashboard-Statistiken.
-     * @returns {Promise<any>}
-     */
-    function getDashboardStats() {
-        return get('/dashboard/stats');
-    }
-
-    /**
-     * Holt den Status aller Module.
-     * @returns {Promise<any>}
-     */
-    function getModuleStatus() {
-        return get('/dashboard/modules');
-    }
-
-    /**
-     * Holt den Audit-Log (letzte Einträge).
-     * @param {Object} [params]
-     * @returns {Promise<any>}
-     */
-    function getAuditLog(params) {
-        const qs = buildQuery(params);
-        return get('/audit' + qs);
-    }
-
-    // --------------------------------------------------------
-    // Einstellungen-Methoden
-    // --------------------------------------------------------
-
-    /**
-     * Holt die eigenen Profil-Daten.
-     * @returns {Promise<any>}
-     */
-    function getProfile() {
-        return get('/settings/profile');
-    }
-
-    /**
-     * Aktualisiert das eigene Profil.
-     * @param {Object} data
-     * @returns {Promise<any>}
-     */
-    function updateProfile(data) {
-        return put('/settings/profile', data);
-    }
-
-    /**
-     * Generiert einen neuen API-Key.
-     * @returns {Promise<any>}
-     */
-    function generateApiKey() {
-        return post('/settings/api-key');
-    }
-
-    /**
-     * Holt den aktuellen API-Key.
-     * @returns {Promise<any>}
-     */
-    function getApiKey() {
-        return get('/settings/api-key');
-    }
-
-    /**
-     * Revoked den API-Key.
-     * @returns {Promise<any>}
-     */
-    function revokeApiKey() {
-        return del('/settings/api-key');
-    }
-
-    // --------------------------------------------------------
     // GDT-Methoden
     // --------------------------------------------------------
 
@@ -601,14 +539,6 @@
         listAppointments: listAppointments,
         createAppointment: createAppointment,
         cancelAppointment: cancelAppointment,
-        getDashboardStats: getDashboardStats,
-        getModuleStatus: getModuleStatus,
-        getAuditLog: getAuditLog,
-        getProfile: getProfile,
-        updateProfile: updateProfile,
-        generateApiKey: generateApiKey,
-        getApiKey: getApiKey,
-        revokeApiKey: revokeApiKey,
         listGdtExports: listGdtExports,
         startGdtExport: startGdtExport,
         getAccessToken: getAccessToken,

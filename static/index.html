@@ -21,14 +21,15 @@
 
             <form id="login-form" class="login-form" novalidate>
                 <div class="form-group">
-                    <label for="login-email" class="form-label">E-Mail-Adresse</label>
+                    <label for="login-email" class="form-label">Benutzername oder E-Mail</label>
                     <input
-                        type="email"
+                        type="text"
                         id="login-email"
-                        name="email"
+                        name="login"
                         class="form-input"
-                        placeholder="name@klinik.de"
-                        autocomplete="email"
+                        autocomplete="username"
+                        autocapitalize="none"
+                        spellcheck="false"
                         required
                         aria-describedby="login-email-error"
                     >
@@ -43,7 +44,6 @@
                             id="login-password"
                             name="password"
                             class="form-input"
-                            placeholder="••••••••"
                             autocomplete="current-password"
                             required
                             aria-describedby="login-password-error"
@@ -65,13 +65,12 @@
                 </div>
 
                 <div class="form-group" id="mfa-group" hidden>
-                    <label for="login-totp" class="form-label">MFA-Code (6-stellig)</label>
+                    <label for="login-totp" class="form-label">Bestätigungscode</label>
                     <input
                         type="text"
                         id="login-totp"
                         name="totp"
                         class="form-input totp-input"
-                        placeholder="000000"
                         maxlength="6"
                         inputmode="numeric"
                         autocomplete="one-time-code"
@@ -90,9 +89,6 @@
                 </button>
             </form>
 
-            <div class="login-footer">
-                <span class="login-version">KIS v1.0</span>
-            </div>
         </div>
     </div>
 
@@ -108,19 +104,6 @@
 
             <ul class="sidebar-nav" role="menubar" aria-orientation="vertical">
                 <li role="none">
-                    <a href="#/dashboard" class="sidebar-link active" role="menuitem" data-route="dashboard">
-                        <span class="sidebar-icon" aria-hidden="true">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <rect x="3" y="3" width="7" height="7"/>
-                                <rect x="14" y="3" width="7" height="7"/>
-                                <rect x="14" y="14" width="7" height="7"/>
-                                <rect x="3" y="14" width="7" height="7"/>
-                            </svg>
-                        </span>
-                        <span class="sidebar-text">Dashboard</span>
-                    </a>
-                </li>
-                <li role="none">
                     <a href="/static/arbeitsplatz.html" class="sidebar-link" role="menuitem">
                         <span class="sidebar-icon" aria-hidden="true">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -131,7 +114,7 @@
                     </a>
                 </li>
                 <li role="none">
-                    <a href="#/patients" class="sidebar-link" role="menuitem" data-route="patients">
+                    <a href="#/patients" class="sidebar-link active" role="menuitem" data-route="patients">
                         <span class="sidebar-icon" aria-hidden="true">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
@@ -154,17 +137,6 @@
                             </svg>
                         </span>
                         <span class="sidebar-text">Termine</span>
-                    </a>
-                </li>
-                <li role="none">
-                    <a href="#/settings" class="sidebar-link" role="menuitem" data-route="settings">
-                        <span class="sidebar-icon" aria-hidden="true">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <circle cx="12" cy="12" r="3"/>
-                                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-                            </svg>
-                        </span>
-                        <span class="sidebar-text">Einstellungen</span>
                     </a>
                 </li>
             </ul>
@@ -191,9 +163,9 @@
         <main class="main-content" id="main-content" role="main">
             <!-- Top-Bar -->
             <header class="topbar" role="banner">
-                <h1 class="topbar-title" id="topbar-title">Dashboard</h1>
+                <h1 class="topbar-title" id="topbar-title">Patienten</h1>
                 <div class="topbar-actions">
-                    <button class="btn-icon" id="theme-toggle" aria-label="Theme wechseln" title="Dark/Light">
+                    <button class="btn-icon" id="theme-toggle" aria-label="Hell oder dunkel" title="Hell oder dunkel">
                         <span class="theme-icon-sun" aria-hidden="true">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <circle cx="12" cy="12" r="5"/>

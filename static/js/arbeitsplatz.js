@@ -62,7 +62,7 @@
     const person = (r) => (r.nameFamily ? r.nameFamily + ', ' + r.nameGiven : '');
     const place = (r) => [r.wardName, r.roomName, r.bedLabel].filter(Boolean).join(' / ');
 
-    /** Tabelle aus Spalten [Überschrift, Zellfunktion]; Zeilenklick optional. */
+    /** Tabelle aus Spalten [Überschrift, Zellfunktion, Fließtext?]; Zeilenklick optional. */
     function table(rows, columns, onClick) {
         if (!rows.length) return el('p', 'Keine Einträge.');
         const t = el('table');
@@ -77,8 +77,9 @@
                 tr.addEventListener('click', () => onClick(row));
                 tr.addEventListener('keydown', (e) => e.key === 'Enter' && onClick(row));
             }
-            columns.forEach(([, cell]) => {
+            columns.forEach(([, cell, wrap]) => {
                 const td = tr.insertCell();
+                if (wrap) td.className = 'ap-wrap';
                 const value = cell(row);
                 if (value instanceof Node) td.appendChild(value);
                 else td.textContent = value === null || value === undefined ? '' : String(value);
@@ -115,7 +116,7 @@
             ['Fall', (r) => r.caseNumber],
             ['Aufnahme', (r) => date(r.admissionAt)],
             ['Status', tags],
-            ['Wenn–dann', (r) => r.contingency],
+            ['Wenn–dann', (r) => r.contingency, true],
             ['Entlassung geplant', (r) => date(r.plannedDischarge)],
         ], (r) => openCase(r.caseId)));
     }
@@ -126,10 +127,10 @@
             ['Ort', place],
             ['Patient', person],
             ['Status', tags],
-            ['Diagnose', (r) => r.leadingDiagnosis],
-            ['Wenn–dann', (r) => r.contingency],
-            ['Offen', (r) => (r.openTasks || []).join(' · ')],
-            ['Letzter Verlauf', (r) => r.lastNote],
+            ['Diagnose', (r) => r.leadingDiagnosis, true],
+            ['Wenn–dann', (r) => r.contingency, true],
+            ['Offen', (r) => (r.openTasks || []).join(', '), true],
+            ['Letzter Verlauf', (r) => r.lastNote, true],
         ], (r) => openCase(r.caseId)));
     }
 
@@ -137,7 +138,7 @@
         const data = await api('GET', `/api/v1/units/${state.unit}/tasks`);
         show(table(data.items, [
             ['Patient', person],
-            ['Aufgabe', (r) => r.text],
+            ['Aufgabe', (r) => r.text, true],
             ['Zuständig', (r) => r.assigneeLabel],
             ['Fällig', (r) => date(r.dueDate)],
             ['', (r) => actionButton('Erledigt', () =>
@@ -153,7 +154,7 @@
             ['Leistung', (r) => r.serviceName],
             ['Ort', place],
             ['Patient', person],
-            ['Auftrag', (r) => r.details],
+            ['Auftrag', (r) => r.details, true],
             ['Von', (r) => r.requestingUnitName],
             ['Angefordert', (r) => dateTime(r.requestedAt)],
             ['Status', (r) => r.status],
@@ -181,7 +182,7 @@
             ['Belegung', (r) => {
                 if (r.blockedReason) return el('span', 'gesperrt: ' + r.blockedReason, 'ap-tag ap-warn');
                 if (r.caseId) return person(r) + ' (' + r.caseNumber + ')';
-                return el('span', 'frei', 'ap-tag ap-ok');
+                return 'frei';
             }],
         ]));
     }
@@ -197,8 +198,8 @@
         box.appendChild(table(data.items, [
             ['Ort', place],
             ['Kostform', (r) => (r.fasting ? 'nüchtern' : r.dietName)],
-            ['Hinweis', (r) => r.note],
-            ['Nahrungsmittelallergien', (r) => (r.foodAllergies || []).join(', ')],
+            ['Hinweis', (r) => r.note, true],
+            ['Nahrungsmittelallergien', (r) => (r.foodAllergies || []).join(', '), true],
             ['Isolation', (r) => (r.isolation ? 'ja' : '')],
         ]));
         show(box);
@@ -224,15 +225,31 @@
 
     // --- Fall ----------------------------------------------------------------
 
+    const SECTION_LIMIT = 5;
+
     /** Lädt einen Abschnitt; fehlt das Recht oder das Modul, bleibt er leer. */
     async function section(panel, title, path, line) {
         try {
             const data = await api('GET', path);
             const items = data.items || [];
-            panel.appendChild(el('h3', `${title} (${items.length})`));
+            panel.appendChild(el('h3', title));
+            if (!items.length) {
+                panel.appendChild(el('p', 'Keine Einträge.', 'ap-empty'));
+                return;
+            }
             const list = el('ul');
-            items.slice(0, 20).forEach((item) => list.appendChild(el('li', line(item))));
+            const fill = (rows) => list.replaceChildren(...rows.map((item) => el('li', line(item))));
+            fill(items.slice(0, SECTION_LIMIT));
             panel.appendChild(list);
+            if (items.length > SECTION_LIMIT) {
+                const more = el('button', `Alle ${items.length} anzeigen`, 'ap-more');
+                more.type = 'button';
+                more.addEventListener('click', () => {
+                    fill(items);
+                    more.remove();
+                });
+                panel.appendChild(more);
+            }
         } catch (e) {
             /* Abschnitt nicht verfügbar: kein Recht oder Modul abgeschaltet */
         }
@@ -251,11 +268,14 @@
             panel.replaceChildren(el('p', e.message));
             return;
         }
-        panel.replaceChildren(
-            el('h2', `${c.nameFamily}, ${c.nameGiven} — ${c.caseNumber}`),
-            el('p', `geb. ${date(c.birthDate)} · ${place(c) || c.departmentName} · seit ${date(c.admissionAt)}`),
-            tags(c)
-        );
+        const facts = el('dl', null, 'ap-facts');
+        [
+            ['Fall', c.caseNumber],
+            ['Geboren', date(c.birthDate)],
+            ['Ort', place(c) || c.departmentName],
+            ['Aufgenommen', date(c.admissionAt)],
+        ].forEach(([term, value]) => facts.append(el('dt', term), el('dd', value)));
+        panel.replaceChildren(el('h2', `${c.nameFamily}, ${c.nameGiven}`), facts, tags(c));
         if (c.alerts.length) {
             panel.appendChild(el('h3', 'Warnhinweise'));
             const list = el('ul');
@@ -265,13 +285,13 @@
         await section(panel, 'Diagnosen', base + '/diagnoses', (d) => `${d.icdCode || ''} ${d.text} (${d.kind})`);
         await section(panel, 'Aufgaben', base + '/tasks', (t) => t.text + (t.dueDate ? ' — bis ' + date(t.dueDate) : ''));
         if (can(['task.write'])) {
-            panel.appendChild(quickForm('Neue Aufgabe', [['text', 'Aufgabe']], (v) => api('POST', base + '/tasks', v)));
+            panel.appendChild(quickForm('Aufgabe anlegen', [['text', 'Aufgabe']], (v) => api('POST', base + '/tasks', v)));
         }
         await section(panel, 'Vitalwerte', base + '/vitals?limit=5', (v) =>
             `${dateTime(v.measuredAt)}: RR ${v.systolic || '–'}/${v.diastolic || '–'}, HF ${v.heartRate || '–'}, ` +
             `T ${v.temperature || '–'}, SpO₂ ${v.spo2 || '–'}`);
         if (can(['nursing.write', 'clinical.write'])) {
-            panel.appendChild(quickForm('Vitalwerte', [
+            panel.appendChild(quickForm('Vitalwerte speichern', [
                 ['systolic', 'RR syst.'], ['diastolic', 'RR diast.'], ['heartRate', 'HF'],
                 ['temperature', 'Temp.'], ['spo2', 'SpO₂'],
             ], (v) => api('POST', base + '/vitals', numbers(v))));
@@ -339,10 +359,24 @@
         }
     }
 
+    /** Ansicht und Einheit stehen im URL-Fragment (teilbar, übersteht Neuladen). */
+    function readLocation() {
+        const params = new URLSearchParams(location.hash.slice(1));
+        return { tab: params.get('ansicht'), unit: params.get('einheit') };
+    }
+
+    function writeLocation() {
+        const params = new URLSearchParams();
+        if (state.tab) params.set('ansicht', state.tab);
+        if (state.unit) params.set('einheit', state.unit);
+        history.replaceState(null, '', '#' + params.toString());
+    }
+
     function selectTab(id) {
         state.tab = id;
         $('tabs').querySelectorAll('button').forEach((b) =>
             b.setAttribute('aria-current', String(b.dataset.tab === id)));
+        writeLocation();
         refresh();
     }
 
@@ -365,7 +399,9 @@
             option.value = u.id;
             select.appendChild(option);
         });
-        const preferred = units.find((u) => u.kind === 'station') || units[0];
+        const wanted = readLocation();
+        const preferred = units.find((u) => u.id === wanted.unit)
+            || units.find((u) => u.kind === 'station') || units[0];
         if (preferred) {
             select.value = preferred.id;
             state.unit = preferred.id;
@@ -373,6 +409,7 @@
         select.addEventListener('change', () => {
             state.unit = select.value;
             $('detail').hidden = true;
+            writeLocation();
             refresh();
         });
 
@@ -385,7 +422,8 @@
             $('tabs').appendChild(button);
         });
         // Ohne eigene Einheit mit einer Ansicht beginnen, die keine braucht.
-        const first = available.find((t) => state.unit || t.id === 'kitchen') || available[0];
+        const first = available.find((t) => t.id === wanted.tab)
+            || available.find((t) => state.unit || t.id === 'kitchen') || available[0];
         if (first) selectTab(first.id);
         else show(el('p', 'Für diese Rolle ist hier keine Ansicht eingerichtet.'));
     }

@@ -68,9 +68,9 @@
                 loginTotp.value = loginTotp.value.replace(/[^0-9]/g, '').slice(0, 6);
             });
             // Bei 6 Ziffern → automatisch absenden
-            loginTotp.addEventListener('input', function () {
+            loginTotp.addEventListener('input', function (e) {
                 if (loginTotp.value.length === 6 && mfaRequired) {
-                    handleSubmit(event);
+                    handleSubmit(e);
                 }
             });
         }
@@ -104,13 +104,13 @@
     async function handleSubmit(event) {
         if (event) event.preventDefault();
 
-        const email = loginEmail ? loginEmail.value.trim() : '';
+        const login = loginEmail ? loginEmail.value.trim() : '';
         const password = loginPassword ? loginPassword.value : '';
         const totp = (mfaRequired && loginTotp) ? loginTotp.value.trim() : undefined;
 
-        // Clientseitige Validierung
-        if (!validateEmail(email)) {
-            showFieldError('login-email', 'Bitte gültige E-Mail-Adresse eingeben.');
+        // Der Server prüft die Anmeldedaten; hier nur auf Vollständigkeit.
+        if (!login) {
+            showFieldError('login-email', 'Bitte Benutzername oder E-Mail eingeben.');
             return;
         }
         clearFieldError('login-email');
@@ -125,7 +125,7 @@
         hideGeneralError();
 
         try {
-            const result = await global.KISApi.login(email, password, totp);
+            const result = await global.KISApi.login(login, password, totp);
             // Login erfolgreich
             clearFieldErrors();
             await onLoginSuccess(result);
@@ -136,18 +136,16 @@
                 // MFA erforderlich → TOTP-Feld anzeigen
                 mfaRequired = true;
                 showMfaField();
-                showGeneralError('Bitte MFA-Code eingeben (6-stellig).');
+                showGeneralError('Bitte den Bestätigungscode aus der Authenticator-App eingeben.');
                 if (loginTotp) loginTotp.focus();
             } else if (err.code === 'INVALID_CREDENTIALS') {
-                showGeneralError('E-Mail oder Passwort ist falsch.');
+                showGeneralError('Anmeldedaten ungültig.');
             } else if (err.code === 'MFA_INVALID') {
-                showGeneralError('MFA-Code ist ungültig. Bitte erneut versuchen.');
+                showGeneralError('Bestätigungscode oder Anmeldedaten ungültig.');
                 if (loginTotp) {
                     loginTotp.value = '';
                     loginTotp.focus();
                 }
-            } else if (err.code === 'ACCOUNT_LOCKED') {
-                showGeneralError('Konto ist gesperrt. Bitte später erneut versuchen.');
             } else if (err.code === 'NETWORK_ERROR') {
                 showGeneralError('Server nicht erreichbar. Bitte Verbindung prüfen.');
             } else {
@@ -180,11 +178,6 @@
         if (typeof global.KISApp !== 'undefined' && global.KISApp.start) {
             global.KISApp.start();
         }
-
-        // Toast
-        if (typeof global.KISToast !== 'undefined') {
-            global.KISToast.show('Erfolgreich angemeldet.', 'success');
-        }
     }
 
     /**
@@ -203,11 +196,12 @@
             return;
         }
 
-        const fullName = user.full_name || user.display_name || user.name || (user.email ? user.email.split('@')[0] : 'Benutzer');
-        const role = user.role || user.role_name || '';
+        // /api/v1/me liefert Rolle und Rechte, keinen Anzeigenamen.
+        const role = user.role || '';
+        const fullName = user.full_name || user.display_name || role || 'Benutzer';
 
         if (nameEl) nameEl.textContent = fullName;
-        if (roleEl) roleEl.textContent = role;
+        if (roleEl) roleEl.textContent = fullName === role ? '' : role;
         if (avatarEl) {
             // Initialen als Avatar
             const initials = fullName.split(' ').map(function (p) {
@@ -247,9 +241,6 @@
         }
         clearLocalSession();
         showLoginScreen();
-        if (typeof global.KISToast !== 'undefined') {
-            global.KISToast.show('Erfolgreich abgemeldet.', 'info');
-        }
     }
 
     /**
@@ -364,17 +355,6 @@
     // --------------------------------------------------------
     // Validierung
     // --------------------------------------------------------
-
-    /**
-     * Prüft E-Mail-Format (einfache Regex, clientseitig).
-     * @param {string} email
-     * @returns {boolean}
-     */
-    function validateEmail(email) {
-        if (!email) return false;
-        // Einfache, pragmatische E-Mail-Prüfung
-        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-    }
 
     /**
      * Zeigt einen Feldfehler.
